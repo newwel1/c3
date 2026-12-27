@@ -88,6 +88,7 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 <label class="chk"><input type="checkbox" id="pieno">Ho fatto il pieno (fino allo scatto della pistola)</label>
 <button class="go" id="salva">Salva rifornimento</button>
 <p id="st1" role="status"></p>
+<button class="go" id="annulla" type="button">Annulla ultimo salvataggio</button>
 <p class="mut">La lancetta si aggiorna quando scrivi il contachilometri. Parte da zero, quindi è prudente finché non fai un pieno.</p>
 </section>
 
@@ -105,12 +106,16 @@ const num=v=>{const n=parseFloat(String(v).replace(',','.'));return n>0?n:0};
 let s={l:0,o:0,t:null,mis:[]};
 try{const a=JSON.parse(localStorage.getItem(KEY)),v=JSON.parse(localStorage.getItem('c3auto'));if(a)s=a;else if(v)s={l:v.l,o:v.o,t:null,mis:[]}}catch(e){}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(s))}catch(e){}};
+/* contachilometri: 187.450 e 187 450 valgono 187450 */
+const odo=v=>num(String(v).replace(/[.\s']/g,''));
 const fmt=x=>x.toFixed(1).replace('.',',');
 const reale=()=>{const l=s.mis.reduce((a,x)=>a+x.l,0),k=s.mis.reduce((a,x)=>a+x.k,0);return k?l/k*100:0};
 /* con taratura i tre valori dichiarati vengono scalati sul consumo misurato */
 const extra=()=>1+($('m').valueAsNumber||+$('m').value)/100+[0,1,2,3].reduce((a,i)=>a+($('x'+i).checked?+$('x'+i).dataset.p/100:0),0);
 const cons=b=>b*(reale()?reale()/4.7:1.03)*extra();
-const mio=()=>cons(4.25+1.35*$('q').value/100);
+/* a 35% di città il valore è esattamente il misto */
+const base=q=>q===35?4.7:q<35?4.25+.45*q/35:4.7+.9*(q-35)/65;
+const mio=()=>cons(base(+$('q').value));
 const km=(l,c)=>Math.floor(l/c*10+1e-9)*10;
 const residuo=o=>Math.max(0,s.l-Math.max(0,o-s.o)*mio()/100);
 function draw(){
@@ -120,7 +125,7 @@ function draw(){
  document.querySelectorAll('.seg button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.q===q));
  $('mio').textContent=(l?km(l,mio()):'–')+' km';
  $('info').textContent=(num($('l').value)>CAP?'Calcolo limitato a 47 L. ':'')+'Calcolato a '+fmt(mio())+' L/100 km, arrotondato per difetto.';
- const o=num($('o').value),ok=s.o&&o>=s.o,r=ok?residuo(o):0,k=km(r,mio());
+ const o=odo($('o').value),ok=s.o&&o>=s.o,r=ok?residuo(o):0,k=km(r,mio());
  $('ago').style.transform='rotate('+r/CAP*180+'deg)';
  $('res').textContent=ok?k+' km':'– km';
  $('res').className='big'+(ok&&k<=100?' low':'');
@@ -130,26 +135,36 @@ function draw(){
  $('nmis').textContent=s.mis.length?'Media di '+s.mis.length+' misure da pieno a pieno.':'';
 }
 $('salva').onclick=()=>{
- const o=num($('o').value),a=num($('a').value),p=$('pieno').checked,out=t=>$('st1').textContent=t;
+ const o=odo($('o').value),a=num($('a').value),p=$('pieno').checked,out=t=>$('st1').textContent=t;
  if(!o||!a)return out('Scrivi contachilometri e litri.');
  if(a>CAP)return out('Il serbatoio tiene 47 litri: controlla il numero.');
  if(s.o&&o<s.o)return out('Il contachilometri è più basso dell\'ultimo salvato ('+s.o+').');
+ const prima=JSON.stringify({...s,prev:undefined});
  let msg='Rifornimento salvato.';
  const r=s.o?residuo(o):0;
  /* t = ultimo pieno: somma i litri fino al pieno successivo */
  if(s.t){s.t.l+=a;
   if(p){const k=o-s.t.o,c=s.t.l/k*100;
-   if(k>=100&&c>=3&&c<=10){s.mis=[...s.mis,{l:s.t.l,k}].slice(-6);msg+=' Consumo misurato: '+fmt(c)+' L/100 km.'}
+   if(k>=100&&c>=3.5&&c<=8){s.mis=[...s.mis,{l:s.t.l,k}].slice(-6);msg+=' Consumo misurato: '+fmt(c)+' L/100 km.'}
    else msg+=' Misura scartata (meno di 100 km o dato anomalo).'}}
  if(p)s.t={o,l:0};
- s.l=p?CAP:Math.min(CAP,r+a);s.o=o;save();
+ s.l=p?CAP:Math.min(CAP,r+a);s.o=o;s.prev=prima;save();
  $('a').value='';$('pieno').checked=false;out(msg);draw();
 };
+$('annulla').onclick=()=>{
+ if(!s.prev){$('st1').textContent='Non c\'è niente da annullare.';return}
+ s=JSON.parse(s.prev);save();$('o').value=s.o||'';$('st1').textContent='Ultimo salvataggio annullato.';draw();
+};
 let armed=false;
-$('reset').onclick=e=>{if(!armed){armed=true;e.target.textContent='Tocca di nuovo per confermare';return}armed=false;e.target.textContent='Azzera la taratura';s.mis=[];save();draw()};
+$('reset').onclick=e=>{if(!armed){armed=true;e.target.textContent='Tocca di nuovo per confermare';return}armed=false;e.target.textContent='Azzera la taratura';s.mis=[];s.t=null;delete s.prev;save();draw()};
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button').forEach(x=>x.setAttribute('aria-pressed',x===b));document.querySelectorAll('.tab').forEach((t,i)=>t.hidden=i!=b.dataset.t)});
 document.querySelectorAll('input,select').forEach(e=>e.addEventListener('input',draw));
 document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{$('q').value=b.dataset.q;draw()});
+/* ricorda margine e percorso scelti */
+try{const c=JSON.parse(localStorage.getItem('c3pref'));if(c){$('m').value=c.m;$('q').value=c.q}}catch(e){}
+['m','q'].forEach(i=>$(i).addEventListener('input',pref));
+function pref(){try{localStorage.setItem('c3pref',JSON.stringify({m:$('m').value,q:$('q').value}))}catch(e){}}
+document.querySelectorAll('.seg button').forEach(b=>b.addEventListener('click',pref));
 if(s.o)$('o').value=s.o;
 draw();
 </script>
