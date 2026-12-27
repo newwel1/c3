@@ -96,7 +96,7 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 <p>Fai il pieno e salvalo nella scheda Serbatoio. Guida come sempre, poi fai di nuovo il pieno e salvalo. Il consumo viene calcolato da solo.</p>
 <p class="big" id="reale">–</p><p class="mut" id="nmis" style="text-align:center"></p>
 <button class="go" id="reset">Azzera la taratura</button>
-<p class="mut" style="margin-top:12px">Senza taratura uso stime basate sui consumi reali: 5,6 città, 4,25 extraurbano, 4,7 misto (L/100 km). Il misto è la media di 17 automobilisti; città ed extraurbano sono ricavati in proporzione dai dati Citroën. Aggiungo il 2% per l’usura. Anche questa e le percentuali per le condizioni sono stime.</p>
+<p class="mut" style="margin-top:12px">Senza taratura uso stime basate sui consumi reali: 5,6 città, 4,25 extraurbano, 4,7 misto (L/100 km). Il misto è la media di 17 automobilisti; città ed extraurbano sono ricavati in proporzione dai dati Citroën. Aggiungo il 3% per l’usura. Anche questa e le percentuali per le condizioni sono stime.</p>
 </section>
 </main>
 <script>
@@ -109,7 +109,7 @@ const fmt=x=>x.toFixed(1).replace('.',',');
 const reale=()=>{const l=s.mis.reduce((a,x)=>a+x.l,0),k=s.mis.reduce((a,x)=>a+x.k,0);return k?l/k*100:0};
 /* con taratura i tre valori dichiarati vengono scalati sul consumo misurato */
 const extra=()=>1+($('m').valueAsNumber||+$('m').value)/100+[0,1,2,3].reduce((a,i)=>a+($('x'+i).checked?+$('x'+i).dataset.p/100:0),0);
-const cons=b=>b*(reale()?reale()/4.7:1.02)*extra();
+const cons=b=>b*(reale()?reale()/4.7:1.03)*extra();
 const mio=()=>cons(4.25+1.35*$('q').value/100);
 const km=(l,c)=>Math.floor(l/c*10+1e-9)*10;
 const residuo=o=>Math.max(0,s.l-Math.max(0,o-s.o)*mio()/100);
